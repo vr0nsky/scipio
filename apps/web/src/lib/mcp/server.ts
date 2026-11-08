@@ -4,6 +4,7 @@
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { getDeployment } from "@workspace/deployment";
 import { ApiError } from "@/lib/api/handler";
 import type { Principal } from "@/lib/auth/api-auth";
 import { type McpTool, toolsFor } from "./tools";
@@ -44,7 +45,11 @@ function isWriteDenied(err: unknown): err is Error {
 }
 
 export function createMcpServer(auth: Principal, tools: readonly McpTool[]): McpServer {
-	const server = new McpServer(MCP_SERVER_INFO, { instructions: INSTRUCTIONS });
+	const appName = getDeployment().branding.name;
+	const server = new McpServer(
+		{ ...MCP_SERVER_INFO, title: `${appName} AI visibility` },
+		{ instructions: INSTRUCTIONS.replace(/^Elmo /, `${appName} `) },
+	);
 	const context = { auth, toolNames: tools.map((tool) => tool.name) };
 
 	for (const tool of tools) {
