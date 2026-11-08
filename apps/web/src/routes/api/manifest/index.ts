@@ -11,6 +11,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { DEFAULT_APP_ICON, ELMO_BACKGROUND_COLOR, ELMO_THEME_COLOR } from "@workspace/config/constants";
 import { getDeployment } from "@workspace/deployment";
+import { isScipioIcon, SCIPIO_MANIFEST_ICONS } from "@/lib/scipio-icons";
 
 interface ManifestIcon {
 	src: string;
@@ -26,7 +27,9 @@ function buildManifest(): object {
 
 	let icons: ManifestIcon[];
 
-	if (hasCustomIcon) {
+	if (isScipioIcon(branding.icon)) {
+		icons = SCIPIO_MANIFEST_ICONS;
+	} else if (hasCustomIcon) {
 		icons = [
 			{
 				src: branding.icon,

@@ -22,6 +22,7 @@ import { initClarity } from "@/lib/clarity";
 import { rootConfigQuery } from "@/lib/config/queries";
 import { initCrisp } from "@/lib/crisp";
 import { initAnalytics } from "@/lib/posthog";
+import { isScipioIcon, SCIPIO_HEAD_ICONS } from "@/lib/scipio-icons";
 import type { PublicClientConfig } from "@/server/config";
 import appCss from "../styles.css?url";
 
@@ -124,20 +125,22 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 				{ rel: "manifest", href: "/api/manifest" },
 				// Whitelabel uses its own icon URL for both favicon and iOS touch;
 				// Elmo default uses the committed SVG + opaque 180×180 PNG.
-				...(hasCustomIcon && branding?.icon
-					? [
-							{ rel: "icon", type: "image/png", href: branding.icon },
-							{ rel: "apple-touch-icon", href: branding.icon },
-						]
-					: [
-							// Icons live under /icons/ (not the root) so browsers' default
-							// probes for /favicon.ico and /apple-touch-icon.png 404 on
-							// whitelabel deployments instead of picking up Elmo assets.
-							{ rel: "icon", type: "image/svg+xml", href: "/icons/elmo-icon.svg" },
-							{ rel: "icon", type: "image/png", sizes: "96x96", href: "/icons/elmo-icon-96.png" },
-							{ rel: "icon", type: "image/x-icon", href: "/icons/favicon.ico" },
-							{ rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
-						]),
+				...(isScipioIcon(branding?.icon)
+					? SCIPIO_HEAD_ICONS
+					: hasCustomIcon && branding?.icon
+						? [
+								{ rel: "icon", type: "image/png", href: branding.icon },
+								{ rel: "apple-touch-icon", href: branding.icon },
+							]
+						: [
+								// Icons live under /icons/ (not the root) so browsers' default
+								// probes for /favicon.ico and /apple-touch-icon.png 404 on
+								// whitelabel deployments instead of picking up Elmo assets.
+								{ rel: "icon", type: "image/svg+xml", href: "/icons/elmo-icon.svg" },
+								{ rel: "icon", type: "image/png", sizes: "96x96", href: "/icons/elmo-icon-96.png" },
+								{ rel: "icon", type: "image/x-icon", href: "/icons/favicon.ico" },
+								{ rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
+							]),
 			],
 			scripts,
 		};

@@ -40,7 +40,7 @@ export function AuthSplitLayout({ title, subtitle, children, pitch, footer }: Au
 		<div className="grid min-h-svh grid-cols-1 lg:grid-cols-2">
 			<div className={COLUMN}>
 				<div className={`${BAND} max-w-sm`}>
-					<Logo />
+					<Logo iconClassName="!size-8" />
 					<div className="flex flex-1 items-center py-10">
 						<div className="w-full">
 							<h1 className="text-2xl font-semibold tracking-tight">{title}</h1>

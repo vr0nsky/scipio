@@ -82,10 +82,10 @@ export default function FullPageCard({
 				<div className="flex items-center justify-center space-x-3">
 					{markHref ? (
 						<Link to={markHref} aria-label="Go to your organizations">
-							<Logo />
+							<Logo iconClassName="!size-8" />
 						</Link>
 					) : (
-						<Logo />
+						<Logo iconClassName="!size-8" />
 					)}
 				</div>
 				<CardBody title={title} subtitle={subtitle}>
