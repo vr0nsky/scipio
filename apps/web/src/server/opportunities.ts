@@ -22,6 +22,7 @@ import { categorizeDomain } from "@workspace/lib/citations/domain-lists";
 import { db } from "@workspace/lib/db/db";
 import { brandOpportunities, brands, competitors } from "@workspace/lib/db/schema";
 import { runStructuredCompletionPrompt } from "@workspace/lib/onboarding";
+import { getRequestedLanguage } from "@workspace/lib/providers";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { isBrandedPrompt } from "@/lib/prompt-tags";
@@ -171,6 +172,17 @@ const TASK = `Using ONLY the data above, return the structured output:
 - summary: 3-5 bullets, one short sentence each — the competitive gaps, where AI sources its answers, and the through-line of the plan. Don't restate overall/per-platform visibility or define metrics.
 - opportunities: 8-12 prioritized opportunities (highest impact first), each sorted into a category, with a plain-language "why" (the motivation, for a non-expert) and the tracked prompts it helps (verbatim). Spread them across the categories the data supports — don't force all four.
 - risks: 2-4 short caveats (hard-to-win areas or tactics to avoid).`;
+
+/**
+ * With ELMO_LANGUAGE set to anything but English, the report is written in that
+ * language: the people reading the Opportunities page work in it. Tracked prompts
+ * stay verbatim so they still match, and categories stay the schema's values.
+ */
+export function outputLanguageRule(language: string | undefined = getRequestedLanguage()): string {
+	if (!language || language === "en") return "";
+	const name = new Intl.DisplayNames(["en"], { type: "language" }).of(language) ?? language;
+	return `\n- LANGUAGE: write every summary bullet, opportunity title, "why" and risk in ${name}. Quote the tracked prompts exactly as they appear in the data, and keep the category values as given.`;
+}
 
 const TOP_PROMPTS = 30;
 const pct = (v: number) => Math.round(v * 100);
@@ -594,7 +606,7 @@ export async function resolveOpportunities(brandId: string, timezone = "UTC"): P
 		return { report: null, reason: "insufficient-data", generatedFor: null, lastEvaluatedAt, model: null };
 	}
 
-	const prompt = `${GUIDANCE}\n\n=== BRAND DATA ===\n${digest.text}\n\n=== TASK ===\n${TASK}`;
+	const prompt = `${GUIDANCE}\n\n=== BRAND DATA ===\n${digest.text}\n\n=== TASK ===\n${TASK}${outputLanguageRule()}`;
 	const generated = await generateValidReport(prompt);
 	if (!generated) {
 		// No schema-valid report; serve the last good one if there is one.
