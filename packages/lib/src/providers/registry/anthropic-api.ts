@@ -8,7 +8,6 @@ import {
 	RESEARCH_WEB_SEARCH_MAX_USES,
 	warnIfOutputCapped,
 } from "../config";
-import { getRequestedCountry } from "../locale";
 import type {
 	Provider,
 	ProviderOptions,
@@ -30,23 +29,15 @@ function getClient(): Anthropic {
 	return new Anthropic({ apiKey: getCredential("ANTHROPIC_API_KEY")! });
 }
 
-// Searches from the configured country; with none set the tool infers location
-// the way it always has.
-function webSearchUserLocation(): { type: "approximate"; country: string } | undefined {
-	const country = getRequestedCountry();
-	return country ? { type: "approximate", country } : undefined;
-}
-
 async function runAnthropic(prompt: string, model: string, options?: ProviderOptions): Promise<ScrapeResult> {
 	const client = getClient();
 	const tools: Anthropic.Messages.ToolUnion[] = [];
-	const userLocation = webSearchUserLocation();
 	if (options?.webSearch) {
 		tools.push({
 			type: "web_search_20250305",
 			name: "web_search",
 			max_uses: ANTHROPIC_WEB_SEARCH_MAX_USES,
-			...(userLocation ? { user_location: userLocation } : {}),
+			...(options.country ? { user_location: { type: "approximate" as const, country: options.country } } : {}),
 		});
 	}
 
@@ -60,7 +51,7 @@ async function runAnthropic(prompt: string, model: string, options?: ProviderOpt
 
 	let response = await makeRequest();
 
-	// Check for web search errors like max_uses_exceeded and retry once
+	// A web search error such as max_uses_exceeded gets one retry.
 	for (const block of response.content) {
 		if (block.type !== "web_search_tool_result") continue;
 		const error = Array.isArray(block.content) ? undefined : block.content;
@@ -82,8 +73,7 @@ async function runAnthropic(prompt: string, model: string, options?: ProviderOpt
 		),
 	);
 
-	// Strip full page text from web search results to reduce storage.
-	// Only url/title are used for citation extraction.
+	// Citation extraction reads only url and title, so the page text isn't stored.
 	const trimmedContent = response.content.map((block) => {
 		if (block.type !== "web_search_tool_result" || !Array.isArray(block.content)) return block;
 		return {
@@ -111,7 +101,9 @@ export const anthropicApi: Provider = {
 
 	isConfigured: configuredWhen("ANTHROPIC_API_KEY"),
 
-	async run(model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
+	localizes: (config) => config.webSearch,
+
+	async run(_model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
 		const version = options?.version ?? DEFAULT_RESEARCH_MODEL;
 		return runAnthropic(prompt, version, options);
 	},
@@ -121,19 +113,11 @@ export const anthropicApi: Provider = {
 		schema,
 		webSearch = true,
 	}: StructuredResearchOptions<T>): Promise<StructuredResearchResult<T>> {
-		const userLocation = webSearchUserLocation();
 		const object = await structuredResearch(getAnthropicLanguageModel(DEFAULT_RESEARCH_MODEL), {
 			prompt,
 			schema,
 			...(webSearch
-				? {
-						tools: {
-							web_search: anthropic.tools.webSearch_20250305({
-								maxUses: RESEARCH_WEB_SEARCH_MAX_USES,
-								...(userLocation ? { userLocation } : {}),
-							}),
-						},
-					}
+				? { tools: { web_search: anthropic.tools.webSearch_20250305({ maxUses: RESEARCH_WEB_SEARCH_MAX_USES }) } }
 				: {}),
 		});
 		return { object, modelVersion: DEFAULT_RESEARCH_MODEL };

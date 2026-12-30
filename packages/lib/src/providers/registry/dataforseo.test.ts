@@ -220,48 +220,51 @@ describe("dataforseo provider", () => {
 		});
 	});
 
-	it("does not send country localization for DataForSEO LLM Responses targets", async () => {
-		dataforseoClient.chatgptLlmResponsesLive.mockResolvedValueOnce({
+	describe("markets", () => {
+		const LLM_OK = {
 			tasks: [
 				{
 					status_code: 20000,
 					status_message: "Ok.",
 					result: [
 						{
-							model_name: "gpt-4o",
-							fan_out_queries: ["current laptop reviews"],
-							items: [
-								{
-									type: "message",
-									sections: [
-										{
-											type: "text",
-											text: "A current well-reviewed laptop is the Framework Laptop 13, based on recent reviews.",
-											annotations: [{ url: "https://example.com/review", title: "Example review" }],
-										},
-									],
-								},
-							],
+							model_name: "gpt-5.5",
+							items: [{ type: "message", sections: [{ type: "text", text: "Framework Laptop 13." }] }],
 						},
 					],
 				},
 			],
+		};
+		const germany = "DE";
+
+		it("asks the scraped surfaces from the prompt's country", async () => {
+			dataforseoClient.googleOrganicLiveAdvanced.mockResolvedValueOnce(AI_OVERVIEW_OK);
+
+			await dataforseo.run("google-ai-overview", "bester Lautsprecher", { webSearch: true, country: germany });
+
+			const [payload] = dataforseoClient.googleOrganicLiveAdvanced.mock.calls[0];
+			expect(payload[0]).toMatchObject({ location_code: 2276, language_code: "en" });
 		});
 
-		// country isn't a ProviderOptions field (intentionally not exposed); force it
-		// through to prove DataForSEO never forwards it as web_search_country_iso_code.
-		// The version pin is what selects the LLM Responses route.
-		const options = { webSearch: true, version: "gpt-5.5", country: "GB" } as unknown as Parameters<
-			typeof dataforseo.run
-		>[2];
-		await dataforseo.run("chatgpt", "What is a well-reviewed laptop this month?", options);
+		it("searches from the market's country on an LLM Responses model that takes one", async () => {
+			dataforseoClient.chatgptLlmResponsesLive.mockResolvedValueOnce(LLM_OK);
 
-		const [payload] = dataforseoClient.chatgptLlmResponsesLive.mock.calls[0];
-		expect(payload[0]).not.toHaveProperty("web_search_country_iso_code");
-		expect(payload[0]).toMatchObject({
-			user_prompt: "What is a well-reviewed laptop this month?",
-			model_name: "gpt-5.5",
-			web_search: true,
+			await dataforseo.run("chatgpt", "bester Laptop", { webSearch: true, version: "gpt-5.5", country: germany });
+
+			const [payload] = dataforseoClient.chatgptLlmResponsesLive.mock.calls[0];
+			expect(payload[0]).toMatchObject({ web_search: true, web_search_country_iso_code: "DE" });
+		});
+
+		it("sends no country to an LLM Responses model that would ignore it", async () => {
+			dataforseoClient.chatgptLlmResponsesLive.mockResolvedValueOnce(LLM_OK);
+
+			await dataforseo.run("chatgpt", "bester Laptop", { webSearch: true, version: "o3-mini", country: germany });
+
+			const [payload] = dataforseoClient.chatgptLlmResponsesLive.mock.calls[0];
+			expect(payload[0]).not.toHaveProperty("web_search_country_iso_code");
+			expect(
+				dataforseo.localizes?.({ model: "chatgpt", provider: "dataforseo", version: "o3-mini", webSearch: true }, "DE"),
+			).toBe(false);
 		});
 	});
 
@@ -277,6 +280,7 @@ describe("dataforseo provider", () => {
 			keyword: "What is a well-reviewed speaker released last month?",
 			location_code: 2840,
 			load_async_ai_overview: true,
+			resolve_goto_urls: true,
 		});
 
 		expect(stored(result).textContent).toContain("Sonos Era 300");
@@ -373,61 +377,5 @@ describe("dataforseo provider", () => {
 		};
 		const rawUrl = raw.tasks[0].result[0].items[0].sections[0].annotations[0].url;
 		expect(rawUrl).toBe(realUrl);
-	});
-});
-
-describe("dataforseo localization", () => {
-	afterEach(() => {
-		vi.unstubAllEnvs();
-	});
-
-	const LLM_OK = {
-		tasks: [
-			{
-				status_code: 20000,
-				status_message: "Ok.",
-				result: [{ model_name: "gpt-5.5", items: [{ type: "message", sections: [{ type: "text", text: "Ciao" }] }] }],
-			},
-		],
-	};
-
-	it("searches Google from the configured country's location in its language", async () => {
-		vi.stubEnv("ELMO_COUNTRY", "IT");
-		vi.stubEnv("ELMO_LANGUAGE", "it");
-		dataforseoClient.googleOrganicLiveAdvanced.mockResolvedValueOnce(AI_OVERVIEW_OK);
-
-		await dataforseo.run("google-ai-overview", "migliori casse bluetooth", { webSearch: true });
-
-		const [payload] = dataforseoClient.googleOrganicLiveAdvanced.mock.calls[0];
-		expect(payload[0]).toMatchObject({ location_code: 2380, language_code: "it" });
-	});
-
-	it("keeps the US English location when nothing is configured", async () => {
-		dataforseoClient.googleAiModeLiveAdvanced.mockResolvedValueOnce(AI_OVERVIEW_OK);
-
-		await dataforseo.run("google-ai-mode", "best bluetooth speakers", { webSearch: true });
-
-		const [payload] = dataforseoClient.googleAiModeLiveAdvanced.mock.calls[0];
-		expect(payload[0]).toMatchObject({ location_code: 2840, language_code: "en" });
-	});
-
-	it("asks pinned ChatGPT models to search from the configured country", async () => {
-		vi.stubEnv("ELMO_COUNTRY", "IT");
-		dataforseoClient.chatgptLlmResponsesLive.mockResolvedValueOnce(LLM_OK);
-
-		await dataforseo.run("chatgpt", "miglior portatile", { webSearch: true, version: "gpt-5.5" });
-
-		const [payload] = dataforseoClient.chatgptLlmResponsesLive.mock.calls[0];
-		expect(payload[0]).toMatchObject({ web_search_country_iso_code: "IT" });
-	});
-
-	it("sends no search country to Gemini's LLM Responses, which documents none", async () => {
-		vi.stubEnv("ELMO_COUNTRY", "IT");
-		dataforseoClient.geminiLlmResponsesLive.mockResolvedValueOnce(LLM_OK);
-
-		await dataforseo.run("gemini", "miglior portatile", { webSearch: true, version: "gemini-2.5-flash" });
-
-		const [payload] = dataforseoClient.geminiLlmResponsesLive.mock.calls[0];
-		expect(payload[0]).not.toHaveProperty("web_search_country_iso_code");
 	});
 });

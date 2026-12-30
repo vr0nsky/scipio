@@ -267,28 +267,29 @@ describe("searchapi provider", () => {
 	});
 });
 
-describe("searchapi localization", () => {
-	it("asks Google's engines in the configured country and language", async () => {
-		vi.stubEnv("ELMO_COUNTRY", "IT");
-		vi.stubEnv("ELMO_LANGUAGE", "it");
-		const fetchMock = vi.fn().mockResolvedValue(jsonResponse(AI_OVERVIEW_SERP));
+describe("searchapi markets", () => {
+	it("asks ChatGPT from the market's country, in the parameter that engine takes", async () => {
+		const fetchMock = vi.fn().mockResolvedValue(jsonResponse(CHATGPT_RESPONSE));
 		vi.stubGlobal("fetch", fetchMock);
 
-		await searchapi.run("google-ai-overview", "migliori scarpe da corsa", { webSearch: true });
+		await searchapi.run("chatgpt", "melhor alto-falante", { webSearch: true, country: "BR" });
 
-		const url = requestedUrl(fetchMock);
-		expect(url.searchParams.get("gl")).toBe("it");
-		expect(url.searchParams.get("hl")).toBe("it");
+		const params = requestedUrl(fetchMock).searchParams;
+		expect(params.get("country")).toBe("br");
+		expect(params.has("hl")).toBe(false);
 	});
 
-	it("keeps asking Google as a US English user when nothing is configured", async () => {
-		const fetchMock = vi.fn().mockResolvedValue(jsonResponse(AI_OVERVIEW_SERP));
+	it("leaves the request as it was for a run with no market", async () => {
+		const fetchMock = vi.fn().mockResolvedValue(jsonResponse(CHATGPT_RESPONSE));
 		vi.stubGlobal("fetch", fetchMock);
 
-		await searchapi.run("google-ai-overview", "best running shoes", { webSearch: true });
+		await searchapi.run("chatgpt", "best speaker", { webSearch: true });
 
-		const url = requestedUrl(fetchMock);
-		expect(url.searchParams.get("gl")).toBe("us");
-		expect(url.searchParams.get("hl")).toBe("en");
+		expect(requestedUrl(fetchMock).searchParams.has("country")).toBe(false);
+	});
+
+	it("cannot place Bing's AI Mode in a country, so it only answers the default market", () => {
+		const bing = { model: "bing-ai-mode", provider: "searchapi", webSearch: true };
+		expect(searchapi.localizes?.(bing, "DE")).toBe(false);
 	});
 });

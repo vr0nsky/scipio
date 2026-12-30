@@ -1,6 +1,6 @@
 {
 	"name": "@workspace/config",
-	"version": "0.7.6",
+	"version": "0.8.3",
 	"private": true,
 	"license": "MIT",
 	"scripts": {
@@ -13,8 +13,10 @@
 		"./entitlements": "./src/entitlements.ts",
 		"./env": "./src/env.ts",
 		"./env-registry": "./src/env-registry.ts",
+		"./fanout-drift": "./src/fanout-drift.ts",
 		"./fanout-support": "./src/fanout-support.ts",
 		"./legal": "./src/legal.ts",
+		"./markets": "./src/markets.ts",
 		"./model-filter": "./src/model-filter.ts",
 		"./models": "./src/models.ts",
 		"./plans": "./src/plans.ts",
@@ -22,14 +24,15 @@
 		"./referrals": "./src/referrals.ts",
 		"./roles": "./src/roles.ts",
 		"./scrape-targets": "./src/scrape-targets.ts",
-		"./types": "./src/types.ts"
+		"./types": "./src/types.ts",
+		"./cdn-proxy": "./src/cdn-proxy.ts"
 	},
 	"dependencies": {
-		"zod": "^4.6.7"
+		"zod": "catalog:"
 	},
 	"devDependencies": {
-		"@types/node": "^26.6.5",
-		"typescript": "^7.0.2",
-		"vitest": "^5.0.5"
+		"@types/node": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
 	}
 }

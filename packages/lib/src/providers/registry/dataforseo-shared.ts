@@ -1,8 +1,7 @@
+import { DEFAULT_MARKET, googleGeotargetId } from "@workspace/config/markets";
 import * as client from "dataforseo-client";
 import { getCredential } from "../../secrets";
 import { configuredWhen } from "../config";
-import { getScrapeLocale } from "../locale";
-import { DFS_COUNTRY_LOCATION_CODES } from "./dataforseo-locations";
 import { type Attempt, nonEmptyStrings } from "./scrape-shared";
 
 /**
@@ -13,12 +12,14 @@ import { type Attempt, nonEmptyStrings } from "./scrape-shared";
 
 const MAX_PROMPT_CHARS = 500;
 
-/** location_code/language_code for the SERP and LLM Scraper endpoints. */
-export function dfsLocale(): { location_code: number; language_code: string } {
-	const { country, language } = getScrapeLocale();
-	const locationCode = DFS_COUNTRY_LOCATION_CODES[country];
-	if (locationCode === undefined) throw new Error(`DataForSEO: no location_code for country "${country}"`);
-	return { location_code: locationCode, language_code: language };
+export interface DfsLocale {
+	location_code: number;
+	language_code: string;
+}
+
+/** DataForSEO requires a language with every location; English is the one it lists for all of them. */
+export function dfsLocale(country: string = DEFAULT_MARKET.country): DfsLocale {
+	return { location_code: googleGeotargetId(country), language_code: DEFAULT_MARKET.language };
 }
 
 export const isDataforseoConfigured = configuredWhen("DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD");

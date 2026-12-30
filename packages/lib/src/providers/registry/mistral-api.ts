@@ -1,4 +1,5 @@
 import { getCredential } from "../../secrets";
+import { extractTextFromMistral } from "../../text-extraction";
 import { API_PROVIDER_MAX_OUTPUT_TOKENS, configuredWhen, warnIfOutputCapped } from "../config";
 import type {
 	Provider,
@@ -11,10 +12,11 @@ import { jsonSchemaResponseFormat, parseSchemaJson } from "./ai-sdk";
 
 const MISTRAL_BASE_URL = "https://api.mistral.ai";
 const DEFAULT_MODEL = "mistral-medium-latest";
-// `mistral-large-latest` aliases to Mistral Large 3 (released Dec 2025).
-// Tracked as `-latest` so the alias rolls forward when newer Large
-// generations ship.
+// The `-latest` alias rolls forward as new Large generations ship.
 const DEFAULT_RESEARCH_MODEL = "mistral-large-latest";
+
+// Mistral keeps conversations by default, and nothing here continues one.
+const STORE_CONVERSATIONS = false;
 
 async function mistralPost(path: string, body: object): Promise<any> {
 	const res = await fetch(`${MISTRAL_BASE_URL}${path}`, {
@@ -36,11 +38,7 @@ function asList(value: unknown): any[] {
 	return Array.isArray(value) ? value : [];
 }
 
-/**
- * Search queries the model ran. Tool-execution entries carry the query as a
- * JSON-encoded string in `arguments` — best-effort, since webQueries is a
- * reporting signal and a malformed payload shouldn't fail the response.
- */
+/** Best-effort: the query is JSON inside `arguments`, and a malformed one shouldn't fail the response. */
 function conversationWebQueries(data: any): string[] {
 	const queries: string[] = [];
 	for (const entry of asList(data?.outputs)) {
@@ -55,29 +53,6 @@ function conversationWebQueries(data: any): string[] {
 	return queries;
 }
 
-/**
- * The answer text. Conversations returns message content as either a plain
- * string (single-shot replies) or an array of typed chunks (when tools cite
- * sources).
- */
-function conversationText(data: any): string {
-	const texts: string[] = [];
-	for (const entry of asList(data?.outputs)) {
-		if (typeof entry?.content === "string") {
-			texts.push(entry.content);
-			continue;
-		}
-		for (const chunk of asList(entry?.content)) {
-			if (chunk?.type === "text" && typeof chunk.text === "string") texts.push(chunk.text);
-		}
-	}
-	return texts.join("\n");
-}
-
-function parseConversationsResponse(data: any): { textContent: string; webQueries: string[] } {
-	return { textContent: conversationText(data), webQueries: conversationWebQueries(data) };
-}
-
 export const mistralApi: Provider = {
 	id: "mistral-api",
 	name: "Mistral API",
@@ -86,19 +61,16 @@ export const mistralApi: Provider = {
 
 	isConfigured: configuredWhen("MISTRAL_API_KEY"),
 
-	async run(model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
+	async run(_model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
 		const version = options?.version ?? DEFAULT_MODEL;
 
 		if (options?.webSearch) {
-			// The web_search tool takes no location, so ELMO_COUNTRY can't reach it;
-			// only the prompt's own language steers the results.
-			// Mistral's web_search connector has no per-call search-count knob, so the
-			// token cap (completion_args.max_tokens on this endpoint) is the only budget
-			// bound. The conversations response carries no finish_reason, so unlike the
-			// chat-completions path below there's no truncation signal to log here.
+			// The web_search connector has no search-count knob, so the token cap is the
+			// only budget. This endpoint reports no finish_reason to log truncation from.
 			const data = await mistralPost("/v1/conversations", {
 				model: version,
 				inputs: prompt,
+				store: STORE_CONVERSATIONS,
 				tools: [{ type: "web_search" }],
 				completion_args: { max_tokens: API_PROVIDER_MAX_OUTPUT_TOKENS["mistral-api"] },
 			});
@@ -136,17 +108,16 @@ export const mistralApi: Provider = {
 				modelVersion: data?.model ?? DEFAULT_RESEARCH_MODEL,
 			};
 		}
-		// /v1/conversations forwards completion_args.response_format through to
-		// the underlying chat completion, so we can have web_search AND
-		// server-validated json_schema output in a single call.
+		// Conversations forwards response_format, so one call gets web search and a validated schema.
 		const data = await mistralPost("/v1/conversations", {
 			model: DEFAULT_RESEARCH_MODEL,
 			inputs: prompt,
+			store: STORE_CONVERSATIONS,
 			tools: [{ type: "web_search" }],
 			completion_args: { response_format: responseFormat },
 		});
 		return {
-			object: parseSchemaJson(schema, parseConversationsResponse(data).textContent),
+			object: parseSchemaJson(schema, extractTextFromMistral(data)),
 			modelVersion: data?.model ?? DEFAULT_RESEARCH_MODEL,
 		};
 	},

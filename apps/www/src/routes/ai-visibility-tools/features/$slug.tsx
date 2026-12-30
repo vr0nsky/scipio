@@ -1,22 +1,39 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { DirectoryBackLink, DirectoryHero, DirectorySection, ElmoCta } from "@/components/directory-shell";
+import { CopilotRiskNotice } from "@/components/copilot-risk-notice";
+import {
+	DirectoryBackLink,
+	DirectoryHero,
+	DirectorySection,
+	ElmoCta,
+	ElmoFeatureCardBanner,
+	ExplainerBlocks,
+	FeatureExplainerSections,
+	LinkedText,
+} from "@/components/directory-shell";
 import { Faq } from "@/components/faq";
 import { Footer } from "@/components/footer";
 import { Navbar } from "@/components/navbar";
-import { ToolGrid } from "@/components/tool-list";
+import { ToolGrid, TopPicksTable } from "@/components/tool-list";
 import {
 	type Competitor,
 	type FeatureKey,
+	type FeaturePageCopy,
 	featurePhrase,
+	getElmoFeatureCard,
+	getFeatureExplainer,
 	getFeatureFaqs,
 	getFeatureKeyBySlug,
 	getFeatureLabel,
-	getFeatureSearchTerm,
+	getFeaturePageCopy,
 	getFeatureVerdict,
+	getTopPicks,
+	headingId,
 	MIN_TOOLS_FOR_FEATURE_PAGE,
 	toolsWithFeature,
 } from "@/lib/competitors";
 import { breadcrumbJsonLd, canonicalUrl, faqJsonLd, ogMeta } from "@/lib/seo";
+
+const TITLE_MAX_LENGTH = 60;
 
 export const Route = createFileRoute("/ai-visibility-tools/features/$slug")({
 	loader: ({ params }) => {
@@ -29,19 +46,19 @@ export const Route = createFileRoute("/ai-visibility-tools/features/$slug")({
 			tools,
 			label: getFeatureLabel(key),
 			phrase: featurePhrase(key),
-			term: getFeatureSearchTerm(key),
+			copy: getFeaturePageCopy(key, tools),
 			faqs: getFeatureFaqs(key, tools),
 		};
 	},
 	head: ({ params, loaderData }) => {
 		if (!loaderData) return {};
-		const { tools, label, phrase, term, faqs } = loaderData;
-		const title = !term
-			? `AI Visibility Tools with ${label} · Elmo`
-			: tools.length <= 25
-				? `${tools.length} Best ${term} (2026) · Elmo`
-				: `${term} Compared: ${tools.length} Tools (2026) · Elmo`;
-		const description = `${tools.length} AI visibility tools with ${phrase}, compared on engine coverage, pricing, and export — including Elmo, the open-source option.`;
+		const { tools, label, phrase, copy, faqs } = loaderData;
+		const baseTitle = copy.metaTitle ?? copy.heading;
+		const branded = `${baseTitle} · Elmo`;
+		const title = branded.length <= TITLE_MAX_LENGTH ? branded : baseTitle;
+		const description =
+			copy.metaDescription ??
+			`${tools.length} AI visibility tools with ${phrase}, compared on engine coverage, pricing, and export — including Elmo, the open-source option.`;
 		const path = `/ai-visibility-tools/features/${params.slug}`;
 		return {
 			meta: [{ title }, { name: "description", content: description }, ...ogMeta({ title, description, path })],
@@ -60,20 +77,40 @@ export const Route = createFileRoute("/ai-visibility-tools/features/$slug")({
 });
 
 function FeaturePage() {
-	const { featureKey, tools } = Route.useLoaderData() as {
+	const { featureKey, tools, copy } = Route.useLoaderData() as {
 		featureKey: FeatureKey;
 		tools: Competitor[];
+		copy: FeaturePageCopy;
 	};
+	const explainer = getFeatureExplainer(featureKey, tools);
+	const picks = getTopPicks(featureKey, tools);
 	return (
 		<div className="min-h-screen">
 			<Navbar />
 			<main>
 				<DirectoryBackLink />
 				<DirectoryHero
-					title={`AI visibility tools with ${featurePhrase(featureKey)}`}
-					lead={getFeatureVerdict(featureKey, tools)}
-				/>
-				<DirectorySection title="Tools that offer this feature">
+					title={copy.heading}
+					summary={
+						copy.summary ? (
+							<>
+								<h2 className="font-heading text-2xl text-zinc-950">{copy.summary.heading}</h2>
+								<ExplainerBlocks blocks={copy.summary.blocks} />
+							</>
+						) : null
+					}
+					lead={<LinkedText text={getFeatureVerdict(featureKey, tools)} />}
+				>
+					{featureKey === "copilot" ? <CopilotRiskNotice tools={tools} /> : null}
+				</DirectoryHero>
+				<DirectorySection>
+					<ElmoFeatureCardBanner card={getElmoFeatureCard(featureKey)} />
+				</DirectorySection>
+				<DirectorySection title={copy.topPicksHeading} id={headingId(copy.topPicksHeading)}>
+					<TopPicksTable picks={picks} />
+				</DirectorySection>
+				{explainer ? <FeatureExplainerSections explainer={explainer} /> : null}
+				<DirectorySection title={copy.toolListHeading} id={headingId(copy.toolListHeading)}>
 					<ToolGrid competitors={tools} />
 				</DirectorySection>
 				<Faq items={getFeatureFaqs(featureKey, tools)} />

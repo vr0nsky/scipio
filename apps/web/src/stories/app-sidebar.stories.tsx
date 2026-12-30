@@ -1,13 +1,4 @@
 /**
- * Stories for <AppSidebar /> across deployment environments.
- *
- * One story per real deployment scenario:
- *  - Local (self-hosted, no auth)
- *  - Demo (read-only preview)
- *  - Whitelabel, plus admin, report-only and pre-onboarding variants
- *  - Cloud, the only mode whose settings nav carries Billing
- *  - Admin routes, where the admin links move from the account menu to the rail
- *
  * Every story passes `brand`, because the Settings group is gated on
  * `brand.onboarded` and the sidebar takes it as a prop from the route loader
  * rather than reading the useBrand hook.
@@ -22,10 +13,6 @@ import { setMockOrganizations, setMockOrganizationsFailures } from "./_mocks/ser
 import { setMockRouteContext } from "./_mocks/tanstack-router";
 import { setMockAuth } from "./_mocks/use-auth";
 import { setMockBrand } from "./_mocks/use-brands";
-
-// ---------------------------------------------------------------------------
-// Shared mock data
-// ---------------------------------------------------------------------------
 
 const onboardedBrand = {
 	id: "brand-1",
@@ -54,10 +41,6 @@ const newBrand = {
 	createdAt: new Date().toISOString(),
 	updatedAt: new Date().toISOString(),
 };
-
-// ---------------------------------------------------------------------------
-// Configs per deployment mode
-// ---------------------------------------------------------------------------
 
 const localConfig: ClientConfig = {
 	mode: "local",
@@ -122,10 +105,6 @@ const cloudConfig: ClientConfig = {
 	analytics: {},
 };
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 function configureMocks(
 	config: ClientConfig,
 	brand: any,
@@ -156,17 +135,10 @@ const authedUser = (name: string, email: string, seed: string) => ({
 });
 
 /**
- * Wrapper that contains the sidebar within a bounded box.
- *
- * The shadcn Sidebar uses `position: fixed` and `h-svh` / `min-h-svh` which
- * would otherwise break out of the story frame and overlap Ladle's own UI.
- *
- * Two constraints keep it bounded:
- *  1. `transform: translate(0)` on the outer div creates a new CSS containing
- *     block so that `position: fixed` children are positioned relative to this
- *     container instead of the viewport.
- *  2. Scoped style overrides swap `h-svh` / `min-h-svh` for `h-full` /
- *     `min-h-full` so the sidebar fits the container's height.
+ * The shadcn Sidebar is `position: fixed` and viewport-tall, so it would break
+ * out of the story frame. `transform` makes this box the containing block for
+ * fixed children, and the scoped styles make the sidebar fill it instead of the
+ * viewport.
  */
 function SidebarFrame({ children, label }: { children: React.ReactNode; label: string }) {
 	return (
@@ -194,10 +166,6 @@ function SidebarFrame({ children, label }: { children: React.ReactNode; label: s
 	);
 }
 
-// ---------------------------------------------------------------------------
-// Stories
-// ---------------------------------------------------------------------------
-
 export default {
 	title: "App Sidebar",
 } satisfies Meta;
@@ -220,11 +188,12 @@ export const Local: StoryObj = {
 	},
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		await expect(canvas.queryByText("Workflows")).toBeNull();
+		await expect(canvas.queryByText("Users")).toBeNull();
 
 		await userEvent.click(await canvas.findByRole("button", { name: "Account and organizations" }));
-		await expect(await screen.findByText("Workflows")).toBeInTheDocument();
+		await expect(await screen.findByText("Users")).toBeInTheDocument();
 		await expect(await screen.findByText("Tools")).toBeInTheDocument();
+		await expect(screen.getByRole("menuitem", { name: "Change Password" })).toBeInTheDocument();
 	},
 };
 
@@ -280,7 +249,7 @@ export const Whitelabel = () => {
 	);
 };
 
-/** Whitelabel (Admin) — Brands, Reports, Workflows and Tools under the account menu */
+/** Whitelabel (Admin) — Brands, Reports, Users and Tools under the account menu */
 export const WhitelabelAdmin = () => {
 	const brand = configureMocks(
 		whitelabelAdminConfig,
@@ -317,7 +286,7 @@ export const WhitelabelReportOnly: StoryObj = {
 		await userEvent.click(await canvas.findByRole("button", { name: "Account and organizations" }));
 
 		await expect(await screen.findByText("Reports")).toBeInTheDocument();
-		await expect(screen.queryByText("Workflows")).toBeNull();
+		await expect(screen.queryByText("Users")).toBeNull();
 	},
 };
 
@@ -337,7 +306,7 @@ export const AdminRoute: StoryObj = {
 	},
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		await expect(await canvas.findByText("Workflows")).toBeInTheDocument();
+		await expect(await canvas.findByText("Users")).toBeInTheDocument();
 		await expect(await canvas.findByText("Tools")).toBeInTheDocument();
 
 		await userEvent.click(await canvas.findByRole("button", { name: "Account and organizations" }));
@@ -367,8 +336,9 @@ export const Cloud: StoryObj = {
 		await expect(await canvas.findByText("Team")).toBeInTheDocument();
 
 		await userEvent.click(await canvas.findByRole("button", { name: "Account and organizations" }));
-		await expect(await screen.findByText("Workflows")).toBeInTheDocument();
+		await expect(await screen.findByText("Users")).toBeInTheDocument();
 		await expect(screen.queryByText("Reports")).toBeNull();
+		await expect(screen.getByRole("menuitem", { name: "Change Password" })).toBeInTheDocument();
 	},
 };
 
@@ -411,6 +381,10 @@ export const WhitelabelHasNoBillingOrTeam: StoryObj = {
 		await expect(await canvas.findByText("Brands")).toBeInTheDocument();
 		await expect(canvas.queryByText("Team")).toBeNull();
 		await expect(canvas.queryByText("Billing")).toBeNull();
+
+		await userEvent.click(await canvas.findByRole("button", { name: "Account and organizations" }));
+		await screen.findByRole("menu");
+		await expect(screen.queryByRole("menuitem", { name: "Change Password" })).toBeNull();
 	},
 };
 
@@ -432,7 +406,7 @@ export const ChoosePlanGate: StoryObj = {
 		await expect(canvas.queryByRole("button", { name: "Account and organizations" })).toBeNull();
 
 		await userEvent.click(await canvas.findByRole("button", { name: "Account" }));
-		await expect(await screen.findByText("Log out")).toBeInTheDocument();
+		await expect(await screen.findByText("Log Out")).toBeInTheDocument();
 	},
 };
 

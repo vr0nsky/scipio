@@ -1,10 +1,7 @@
 import type { ModelConfig } from "./scrape-targets";
 
 export type FanoutSupport =
-	| { status: "supported" }
-	| { status: "discontinued"; since: string }
-	| { status: "never" }
-	| { status: "unknown" };
+	{ status: "supported" } | { status: "discontinued"; since: string } | { status: "never" } | { status: "unknown" };
 
 const SUPPORTED = { status: "supported" } as const;
 const NEVER = { status: "never" } as const;
@@ -18,16 +15,16 @@ const FANOUT_SUPPORT: Record<string, FanoutSupport> = {
 	"chatgpt:dataforseo": SUPPORTED,
 	"chatgpt:olostep": SUPPORTED,
 	"chatgpt:openai-api": SUPPORTED,
+	"chatgpt:oxylabs": SUPPORTED,
 	"chatgpt:searchapi": SUPPORTED,
 	"chatgpt:brightdata": discontinued("2026-09-27"),
-	"chatgpt:oxylabs": discontinued("2026-09-29"),
 
 	"claude:anthropic-api": SUPPORTED,
 
-	"copilot:cloro": SUPPORTED,
-	"copilot:brightdata": NEVER,
-	"copilot:olostep": NEVER,
-	"copilot:searchapi": NEVER,
+	"bing-ai-mode:cloro": NEVER,
+	"bing-ai-mode:searchapi": NEVER,
+
+	"meta:cloro": discontinued("2026-12-16"),
 
 	"gemini:dataforseo:pinned": SUPPORTED,
 	"gemini:dataforseo": NEVER,
@@ -50,12 +47,12 @@ const FANOUT_SUPPORT: Record<string, FanoutSupport> = {
 	"google-ai-overview:oxylabs": NEVER,
 	"google-ai-overview:searchapi": NEVER,
 
-	"perplexity:cloro": SUPPORTED,
-	"perplexity:olostep": SUPPORTED,
-	"perplexity:oxylabs": discontinued("2026-08-04"),
 	"perplexity:dataforseo": NEVER,
 
 	"mistral:mistral-api": SUPPORTED,
+
+	"gemini:gemini-api": SUPPORTED,
+	"*:zai-api": NEVER,
 
 	"*:openrouter": NEVER,
 	"*:stub": NEVER,

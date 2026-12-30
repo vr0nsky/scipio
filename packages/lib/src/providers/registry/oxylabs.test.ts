@@ -18,20 +18,6 @@ const RESULT_PAYLOAD = {
 	],
 };
 
-// Perplexity exposes no searches of its own, only the follow-up questions it
-// suggests below an answer.
-const PERPLEXITY_PAYLOAD = {
-	results: [
-		{
-			content: {
-				markdown_text: "The Sonos Era 300 is a well-reviewed speaker released recently.",
-				citations: [{ url: "https://www.whathifi.com/reviews/sonos-era-300", title: "Sonos Era 300 review" }],
-				related_queries: ["What about the JBL Charge 6", "Which is better for a pool party"],
-			},
-		},
-	],
-};
-
 function jsonResponse(body: unknown, status = 200): Response {
 	return new Response(JSON.stringify(body), {
 		status,
@@ -87,24 +73,6 @@ describe("oxylabs provider", () => {
 		expect(stored(result).citations).toHaveLength(1);
 		expect(result.webQueries).toEqual(["recent speaker reviews"]);
 		expect(result.modelVersion).toBe("gpt-5");
-	});
-
-	it("does not count Perplexity's suggested follow-ups as searches", async () => {
-		vi.useFakeTimers();
-		const fetchMock = vi
-			.fn()
-			.mockResolvedValueOnce(jsonResponse({ id: "job-pplx", status: "pending" }, 202))
-			.mockResolvedValueOnce(jsonResponse({ id: "job-pplx", status: "done" }))
-			.mockResolvedValueOnce(jsonResponse(PERPLEXITY_PAYLOAD));
-		vi.stubGlobal("fetch", fetchMock);
-
-		const promise = oxylabs.run("perplexity", "What is a well-reviewed speaker?", { webSearch: true });
-		await vi.runAllTimersAsync();
-		const result = await promise;
-
-		// Citations prove a search ran, but Oxylabs never reports what was searched.
-		expect(stored(result).citations).toHaveLength(1);
-		expect(result.webQueries).toEqual(["unavailable"]);
 	});
 
 	it("uses the same asynchronous flow for Google AI Mode", async () => {
@@ -170,28 +138,31 @@ describe("oxylabs provider", () => {
 	});
 });
 
-describe("oxylabs localization", () => {
-	async function submittedBody(model: string) {
-		const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ error: "stop here" }, 400));
+describe("oxylabs markets", () => {
+	async function submittedBody(model: string, country: string) {
+		vi.useFakeTimers();
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(jsonResponse({ id: "job-1", status: "done" }, 202))
+			.mockResolvedValueOnce(jsonResponse({ id: "job-1", status: "done" }))
+			.mockResolvedValueOnce(jsonResponse(RESULT_PAYLOAD));
 		vi.stubGlobal("fetch", fetchMock);
-		await expect(oxylabs.run(model, "migliori casse", { webSearch: true })).rejects.toThrow();
+
+		const promise = oxylabs.run(model, "prompt", { webSearch: true, country });
+		await vi.runAllTimersAsync();
+		await promise;
 		return JSON.parse(fetchMock.mock.calls[0][1].body);
 	}
 
-	it("routes ChatGPT through the configured country by name", async () => {
-		vi.stubEnv("ELMO_COUNTRY", "IT");
-		expect((await submittedBody("chatgpt")).geo_location).toBe("Italy");
+	it("routes ChatGPT through the country by the name Oxylabs lists it under", async () => {
+		expect((await submittedBody("chatgpt", "KR")).geo_location).toBe("Korea");
 	});
 
-	it("localizes Google search by country code and interface language", async () => {
-		vi.stubEnv("ELMO_COUNTRY", "IT");
-		vi.stubEnv("ELMO_LANGUAGE", "it");
-		expect(await submittedBody("google-ai-overview")).toMatchObject({ geo_location: "IT", locale: "it-it" });
+	it("names a country Oxylabs lists under its usual name as everyone does", async () => {
+		expect((await submittedBody("chatgpt", "DE")).geo_location).toBe("Germany");
 	});
 
-	it("sends no location when none is configured", async () => {
-		const body = await submittedBody("google-ai-mode");
-		expect(body).not.toHaveProperty("geo_location");
-		expect(body).not.toHaveProperty("locale");
+	it("gives the Google sources the country code", async () => {
+		expect((await submittedBody("google-ai-mode", "KR")).geo_location).toBe("KR");
 	});
 });

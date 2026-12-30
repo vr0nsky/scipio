@@ -120,16 +120,14 @@ describe("anthropic-api web search handling", () => {
 	});
 });
 
-describe("anthropic-api localization", () => {
-	afterEach(() => {
-		vi.unstubAllEnvs();
-	});
+describe("anthropic-api markets", () => {
+	it("tells the search tool which country the prompt is asked from", async () => {
+		await anthropicApi.run("claude", "prompt", {
+			webSearch: true,
+			version: "claude-sonnet-5",
+			country: "FR",
+		});
 
-	it("searches from the configured country", async () => {
-		vi.stubEnv("ELMO_COUNTRY", "IT");
-
-		await anthropicApi.run("claude", "prompt", { webSearch: true, version: "claude-sonnet-5" });
-
-		expect(sentArgs().tools[0].user_location).toEqual({ type: "approximate", country: "IT" });
+		expect(sentArgs().tools[0].user_location).toEqual({ type: "approximate", country: "FR" });
 	});
 });

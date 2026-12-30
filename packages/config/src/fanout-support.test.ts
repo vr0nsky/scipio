@@ -12,7 +12,7 @@ describe("getFanoutSupport", () => {
 	});
 
 	it("tells a pinned DataForSEO model apart from its scraper", () => {
-		expect(support("gemini:dataforseo:gemini-2.5-flash:online").status).toBe("supported");
+		expect(support("gemini:dataforseo:gemini-3.8-flash:online").status).toBe("supported");
 		expect(support("gemini:dataforseo:online").status).toBe("never");
 	});
 
@@ -21,7 +21,7 @@ describe("getFanoutSupport", () => {
 	});
 
 	it("doesn't guess for a target nobody has checked", () => {
-		expect(support("perplexity:searchapi:online").status).toBe("unknown");
+		expect(support("gemini:oxylabs:online").status).toBe("unknown");
 	});
 });
 

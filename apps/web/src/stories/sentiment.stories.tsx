@@ -21,7 +21,6 @@ const onboardedBrand = {
 	enabled: true,
 	prompts: [{ id: "p1", value: "best crm", enabled: true }],
 	effectiveModels: ["gpt-4o", "claude-3-5-sonnet", "gemini-1.5-pro"],
-	earliestDataDate: "2026-05-05",
 	delayOverrideHours: 24,
 };
 
@@ -116,5 +115,31 @@ export const QuotesBySide: Story = {
 		await userEvent.click(tabs[2]);
 		await waitFor(() => expect(canvas.getByText(/raised prices twice/)).toBeInTheDocument());
 		await expect(canvas.queryByText(/easier to learn/)).not.toBeInTheDocument();
+	},
+};
+
+/** With only negative answers, the trend's axis still tops out at the highest possible score. */
+export const OnlyNegative: Story = {
+	decorators: [
+		(Story) => {
+			setMockLandscape({
+				...mockLandscape,
+				companies: mockLandscape.companies.map((company) => ({
+					...company,
+					totals: { ...company.totals, sentiment: 0 },
+					series: { ...company.series, sentiment: company.series.sentiment.map(() => 0) },
+				})),
+			});
+			return <Story />;
+		},
+	],
+	play: async ({ canvasElement }) => {
+		const axisLabels = () =>
+			Array.from(
+				canvasElement.querySelectorAll(".recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value"),
+				(tick) => Number(tick.textContent),
+			);
+		await waitFor(() => expect(axisLabels()).not.toHaveLength(0));
+		await expect(Math.max(...axisLabels())).toBe(100);
 	},
 };

@@ -11,37 +11,29 @@ Scipio è un progetto di [Massimo Ivaldi Studio](https://massimoivaldi.com), age
 
 ## Perché un fork
 
-Le IA adattano la risposta a chi fa la domanda: negozi, prezzi, fonti e marchi cambiano da un paese all'altro. Elmo interroga ogni servizio come un utente degli Stati Uniti, in inglese, anche quando la domanda è scritta in italiano. Per un marchio che vende in Italia, quindi, misura il mercato sbagliato.
+Le IA adattano la risposta a chi fa la domanda: negozi, prezzi, fonti e marchi cambiano da un paese all'altro. Scipio è nato per far parlare Elmo italiano, cioè per fare le domande come un utente che si trova in Italia.
 
-Scipio aggiunge due impostazioni che fanno arrivare il paese e la lingua a tutti i servizi di raccolta che li accettano. Tutto il resto è identico a Elmo e resta allineato con il progetto originale: interfaccia, analisi, classificazione delle menzioni, API e database.
+Da dicembre 2026 anche Elmo gestisce i mercati: ogni marchio ha un paese e una lingua, e ogni domanda può averne di propri ([paesi e lingue](packages/docs/content/docs/user-guide/countries-and-languages.mdx)). Scipio usa questo sistema e aggiunge poche cose:
 
-## Le due impostazioni
+- il mercato da cui partono i marchi nuovi si imposta una volta sola, con `ELMO_COUNTRY` ed `ELMO_LANGUAGE`;
+- il rapporto delle opportunità è scritto nella lingua del mercato del marchio;
+- un controllo dello scheduler, perché il giro successivo di una domanda non venga scartato come doppione;
+- il marchio Scipio nell'interfaccia e lo strumento di analisi Scatto (`tools/scatto`).
+
+Tutto il resto è identico a Elmo e resta allineato con il progetto originale.
+
+## Il mercato dei marchi nuovi
 
 Nel file `.env`:
 
 | Variabile | Che cosa indica | Esempio | Valore di default |
 |---|---|---|---|
-| `ELMO_COUNTRY` | Paese da cui partono le domande (ISO 3166-1 alpha-2) | `IT` | `US` |
-| `ELMO_LANGUAGE` | Lingua dell'interfaccia, per i servizi che la accettano (ISO 639-1) | `it` | `en` |
+| `ELMO_COUNTRY` | Paese dei marchi nuovi (ISO 3166-1 alpha-2) | `IT` | `US` |
+| `ELMO_LANGUAGE` | Lingua dei marchi nuovi (ISO 639-1) | `it` | `en` |
 
-Se non le imposti, Scipio si comporta esattamente come Elmo. Un valore non valido ferma il worker all'avvio: così si evita di raccogliere per settimane dati del mercato americano credendo che siano italiani.
+Un valore non valido ferma l'avvio: così si evita di creare marchi nel mercato sbagliato. I marchi già esistenti tengono il loro mercato, che si cambia dalle impostazioni del marchio.
 
-Scrivi le domande nella lingua del mercato: la maggior parte delle IA risponde nella lingua in cui le si interroga.
-
-Come ogni servizio usa paese e lingua:
-
-| Servizio | Paese | Lingua |
-|---|---|---|
-| Cloro | Tutte le IA | Google AI Mode e AI Overview; per le altre la ricava dal paese |
-| SearchApi | Solo Google AI Mode e AI Overview | Le IA di Google |
-| BrightData | Tutte le IA | Google AI Mode e AI Overview |
-| Oxylabs | Tutte le IA | Google AI Overview |
-| Olostep | Tutte le IA | Le IA di Google |
-| DataForSEO | Le IA di Google e gli scraper di ChatGPT e Gemini | Le IA di Google e gli scraper |
-| OpenAI, Anthropic, OpenRouter | Posizione della ricerca web | — |
-| Mistral | Non supportato dal suo strumento di ricerca | — |
-
-Non tutti i servizi coprono ogni paese su ogni IA. Cloro, per esempio, elenca i paesi disponibili per ciascuna IA con `GET https://api.cloro.dev/v1/countries?model=<model>`. Se un paese non è supportato, la raccolta fallisce con l'errore del servizio. I dettagli sono nella [guida alla configurazione](packages/docs/content/docs/developer-guide/configuration.mdx#market-country-and-language).
+Scrivi le domande nella lingua del mercato: la maggior parte delle IA risponde nella lingua in cui le si interroga. I servizi di raccolta che non coprono un paese su una certa IA lo dichiarano nelle tabelle di [paesi e lingue](packages/docs/content/docs/user-guide/countries-and-languages.mdx).
 
 ## Installazione
 

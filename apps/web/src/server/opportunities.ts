@@ -1,20 +1,7 @@
 /**
- * AI-generated Opportunities.
- *
- * We assemble a compact, deterministic digest of the brand's tracked
- * AI-visibility data (overall + per-platform visibility, per-prompt standing vs
- * the leading competitor over 7d + 30d with tags + citation difficulty, and the
- * citation landscape), then make a SINGLE structured LLM completion — no web
- * search, no agent loop — to turn it into categorized opportunities (Creation /
- * Existing content / Outreach / Social), each with a plain-language "why". The
- * server then attaches each opportunity's related prompts (resolved to IDs) and
- * its cited pages split into the brand's vs competitors' — the page renders that.
- *
- * Provider selection reuses the same config as onboarding / prompt-idea
- * generation (`runStructuredCompletionPrompt` → `resolveResearchProvider`, which
- * honors ONBOARDING_LLM_TARGET / the preference order). Reports are persisted to
- * the brand_opportunities table (append-only) and served as-is until the latest
- * is older than REFRESH_AFTER_DAYS, so a normal page load doesn't trigger an LLM call.
+ * One structured LLM completion over a deterministic digest of the brand's
+ * tracked data, with no web search or agent loop. Reports are stored and served
+ * until REFRESH_AFTER_DAYS, so a normal page load doesn't call the LLM.
  */
 
 import { type CitationCategory, extractDomain } from "@workspace/lib/citations/domain-categories";
@@ -22,7 +9,6 @@ import { categorizeDomain } from "@workspace/lib/citations/domain-lists";
 import { db } from "@workspace/lib/db/db";
 import { brandOpportunities, brands, competitors } from "@workspace/lib/db/schema";
 import { runStructuredCompletionPrompt } from "@workspace/lib/onboarding";
-import { getRequestedLanguage } from "@workspace/lib/providers";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { isBrandedPrompt } from "@/lib/prompt-tags";
@@ -36,7 +22,7 @@ import {
 	type PerPromptRunStats,
 } from "@/lib/rollup-read";
 import { resolveLookbackRange, resolveTimezone } from "@/lib/timezone-utils";
-import { computeVolatility, type DailyDomainCount, stabilityScore } from "@/lib/visibility-stats";
+import { computeVolatility, stabilityScore } from "@/lib/visibility-stats";
 import { resolveFilteredPrompts } from "@/server/prompt-resolution";
 
 /** First occurrence of each entry, by whatever `key` identifies it. */
@@ -116,7 +102,7 @@ export interface CitedPage {
 	domain: string;
 	url: string;
 }
-export interface ReportOpportunity extends Omit<RawReport["opportunities"][number], "relatedPrompts"> {
+interface ReportOpportunity extends Omit<RawReport["opportunities"][number], "relatedPrompts"> {
 	relatedPrompts: ReportPrompt[];
 	/** Cited pages on the brand's own domains, for the prompts this opportunity targets. */
 	yourCitations: CitedPage[];
@@ -174,11 +160,11 @@ const TASK = `Using ONLY the data above, return the structured output:
 - risks: 2-4 short caveats (hard-to-win areas or tactics to avoid).`;
 
 /**
- * With ELMO_LANGUAGE set to anything but English, the report is written in that
- * language: the people reading the Opportunities page work in it. Tracked prompts
- * stay verbatim so they still match, and categories stay the schema's values.
+ * A brand whose market isn't English gets its report in the market's language: the people reading the
+ * Opportunities page work in it. Tracked prompts stay verbatim so they still match, and categories stay the
+ * schema's values.
  */
-export function outputLanguageRule(language: string | undefined = getRequestedLanguage()): string {
+export function outputLanguageRule(language: string | undefined): string {
 	if (!language || language === "en") return "";
 	const name = new Intl.DisplayNames(["en"], { type: "language" }).of(language) ?? language;
 	return `\n- LANGUAGE: write every summary bullet, opportunity title, "why" and risk in ${name}. Quote the tracked prompts exactly as they appear in the data, and keep the category values as given.`;
@@ -196,7 +182,6 @@ function difficultyLabel(stability: number | null): "wide-open" | "contested" | 
 	return "locked-in";
 }
 
-/** Map a tracked model id to its assistant/platform family for the digest. */
 function modelToPlatform(model: string): string {
 	const m = model.toLowerCase();
 	if (m.includes("claude")) return "Claude";
@@ -251,6 +236,7 @@ interface DigestCitation extends CitedPage {
 interface Digest {
 	text: string;
 	brandName: string;
+	language: string;
 	prompts: { id: string; value: string }[];
 	/** Per prompt, its cited pages tagged by owner — for the per-opportunity drill-downs. */
 	citationsByPrompt: Map<string, DigestCitation[]>;
@@ -273,7 +259,12 @@ async function loadDigestData(
 	const s7 = scopeOf(windows.r7);
 	const [brandRows, competitorRows, run30, comp30, daily30, pages30, run7, comp7, byModel] = await Promise.all([
 		db
-			.select({ name: brands.name, website: brands.website, additionalDomains: brands.additionalDomains })
+			.select({
+				name: brands.name,
+				website: brands.website,
+				additionalDomains: brands.additionalDomains,
+				language: brands.language,
+			})
 			.from(brands)
 			.where(eq(brands.id, brandId))
 			.limit(1),
@@ -404,8 +395,6 @@ function summarizePlatformVisibility(byModel: { model: string; runs: number; bra
 	};
 }
 
-/** Assemble the deterministic digest text + the structured bits the server needs
- * to enrich the LLM output. Returns null if there isn't enough data. */
 async function buildDigest(brandId: string, timezoneParam: string): Promise<Digest | null> {
 	const timezone = resolveTimezone(timezoneParam);
 	const r30 = resolveLookbackRange("1m", timezone);
@@ -444,20 +433,17 @@ async function buildDigest(brandId: string, timezoneParam: string): Promise<Dige
 		count: Number(row.count),
 	}));
 
-	// Per-prompt cited pages (URL-level), tagged by owner — powers both the
-	// "cited via" digest line and the per-opportunity drill-downs.
 	const citationsByPrompt = groupByPrompt(
-		pages30.filter((row) => row.url),
+		pages30,
 		(row): DigestCitation => ({
 			title: row.title,
 			domain: row.domain,
-			url: row.url as string,
+			url: row.url,
 			count: row.count,
 			owner: ownerOf(row.domain),
 		}),
 	);
 
-	// Rank prompts by the gap to the leading competitor (30d); branded flagged.
 	const ranked = promptIds
 		.map((pid) => {
 			const brand30 = brand30By.get(pid) ?? 0;
@@ -509,11 +495,15 @@ async function buildDigest(brandId: string, timezoneParam: string): Promise<Dige
 		`- Competitor-owned pages cited (you cannot get listed on these — for context only): ${competitorPages.map(fmtDomain).join("; ") || "none"}`,
 	].join("\n");
 
-	return { text, brandName, prompts: prompts.map((p) => ({ id: p.id, value: p.value })), citationsByPrompt };
+	return {
+		text,
+		brandName,
+		language: brandRows[0]?.language ?? "en",
+		prompts: prompts.map((p) => ({ id: p.id, value: p.value })),
+		citationsByPrompt,
+	};
 }
 
-/** From an opportunity's related prompt IDs, gather its cited pages (deduped by
- * URL) split into the brand's own vs competitors'. */
 function citationsForPrompts(
 	promptIds: string[],
 	citationsByPrompt: Map<string, DigestCitation[]>,
@@ -537,13 +527,10 @@ function citationsForPrompts(
 	};
 }
 
-/** Regenerate at most this often; stored generations newer than this are served
- * from cache. Surfaced as "Refreshed weekly" on the page — kept a touch under 7 days. */
+/** The page says "Refreshed weekly", so this stays a touch under 7. */
 const REFRESH_AFTER_DAYS = 6;
 const MAX_GENERATION_ATTEMPTS = 3;
 
-/** Resolve the LLM output's prompt strings to tracked IDs (for deep-linking) and
- * attach each opportunity's cited pages split into the brand's vs competitors'. */
 function enrichReport(raw: RawReport, digest: Digest): OpportunitiesReport {
 	const idByText = new Map(digest.prompts.map((p) => [p.value.trim().toLowerCase(), p.id]));
 
@@ -560,8 +547,6 @@ function enrichReport(raw: RawReport, digest: Digest): OpportunitiesReport {
 	});
 }
 
-/** Generate the report, retrying until the model's output satisfies the schema.
- * Returns the validated report plus the model id that produced it. */
 async function generateValidReport(prompt: string): Promise<{ report: RawReport; model: string | null } | null> {
 	for (let attempt = 1; attempt <= MAX_GENERATION_ATTEMPTS; attempt++) {
 		try {
@@ -576,11 +561,7 @@ async function generateValidReport(prompt: string): Promise<{ report: RawReport;
 	return null;
 }
 
-/**
- * Generation is inline and synchronous — there is no queue, so a caller either
- * gets the current report or waits for the one it just caused. The freshness
- * gate is what bounds the spend.
- */
+/** Generates inline, with no queue: the freshness gate is what bounds the spend. */
 export async function resolveOpportunities(brandId: string, timezone = "UTC"): Promise<OpportunitiesResponse> {
 	const [latest] = await db
 		.select()
@@ -606,7 +587,7 @@ export async function resolveOpportunities(brandId: string, timezone = "UTC"): P
 		return { report: null, reason: "insufficient-data", generatedFor: null, lastEvaluatedAt, model: null };
 	}
 
-	const prompt = `${GUIDANCE}\n\n=== BRAND DATA ===\n${digest.text}\n\n=== TASK ===\n${TASK}${outputLanguageRule()}`;
+	const prompt = `${GUIDANCE}\n\n=== BRAND DATA ===\n${digest.text}\n\n=== TASK ===\n${TASK}${outputLanguageRule(digest.language)}`;
 	const generated = await generateValidReport(prompt);
 	if (!generated) {
 		// No schema-valid report; serve the last good one if there is one.
