@@ -26,9 +26,9 @@ export const formatUrlForDisplay = (url: string) => {
 
 export function formatPeriodLabel(days: number): string {
 	if (days === 1) return m.twenty_four_hours();
-	if (days === 7) return "week";
+	if (days === 7) return m.period_week();
 	if (days === 14) return m.two_weeks();
-	if (days === 30) return "month";
+	if (days === 30) return m.period_month();
 	if (days === 60) return m.two_months();
 	if (days === 90) return m.three_months();
 	return m.days_count({ days });

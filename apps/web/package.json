@@ -13,7 +13,7 @@
 		"test:integration": "vitest run --project=integration",
 		"test:storybook": "vitest run --project=storybook",
 		"check-types": "tsc --noEmit",
-		"codegen": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide",
+		"codegen": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy cookie preferredLanguage baseLocale",
 		"generate-icons": "tsx scripts/generate-brand-icons.tsx",
 		"generate-brand-kit": "tsx scripts/generate-brand-kit.tsx",
 		"storybook": "storybook dev -p 6006",

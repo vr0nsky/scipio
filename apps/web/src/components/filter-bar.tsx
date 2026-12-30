@@ -103,7 +103,7 @@ function ModelDropdown({ trackedTargets }: { trackedTargets: TrackedTarget[] }) 
 				render={
 					<FilterTriggerButton
 						icon={iconForModel(selected)}
-						label={labelForModelFilter(selected)}
+						label={selected === ALL_MODELS_VALUE ? m.all_models() : labelForModelFilter(selected)}
 						active={isFiltered}
 					/>
 				}
@@ -112,7 +112,7 @@ function ModelDropdown({ trackedTargets }: { trackedTargets: TrackedTarget[] }) 
 				<DropdownMenuRadioGroup value={selected} onValueChange={handleChange}>
 					<DropdownMenuRadioItem value={ALL_MODELS_VALUE} className="cursor-pointer gap-2">
 						{iconForModel(ALL_MODELS_VALUE)}
-						{labelForModelFilter(ALL_MODELS_VALUE)}
+						{m.all_models()}
 					</DropdownMenuRadioItem>
 					{groups.map((group) => (
 						<DropdownMenuGroup key={group.tier}>

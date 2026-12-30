@@ -15,6 +15,7 @@ import { CommandPalette } from "@/components/command-palette";
 import { DemoSignupCta } from "@/components/demo-signup-cta";
 import { SupportChatButton } from "@/components/support-chat-button";
 import { type Crumb, useBreadcrumbs } from "@/lib/breadcrumbs";
+import { m } from "@/paraglide/messages";
 
 // `transition-none` overrides the link's own `transition-colors`: the rail and
 // the menu take their hover at once, and a crumb easing into one reads as lag.
@@ -26,7 +27,7 @@ function CrumbLabel({ crumb }: { crumb: Crumb }) {
 	return (
 		<>
 			<span className="mb-0.5 block text-[10px] font-medium uppercase leading-none tracking-wider text-muted-foreground/70">
-				{crumb.kind}
+				{crumb.kind === "Organization" ? m.organization() : m.brand()}
 			</span>
 			{crumb.label}
 		</>

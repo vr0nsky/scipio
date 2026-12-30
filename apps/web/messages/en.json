@@ -81,6 +81,7 @@
 	"all_domains_owned_by": "All domains owned by this competitor. Citation categorization updates retroactively — existing citations from these domains will immediately be classified as \"competitor\".",
 	"all_page_types": "All Page Types",
 	"all_sources": "All Sources",
+	"all_models": "All models",
 	"all_time": "All time",
 	"all_total_pairings_are": "All {total} pairings are in use. Free one up or buy more to add another.",
 	"allow_label": "Allow {label}",
@@ -1535,6 +1536,8 @@
 	"run_health": "Run Health",
 	"queue_summary": "{waiting} waiting, {running} running, {scheduled} scheduled",
 	"percent_failed": "{percent}% failed",
+	"period_month": "month",
+	"period_week": "week",
 	"under_one_percent_failed": "<1% failed",
 	"provider_calls_today": [
 		{
